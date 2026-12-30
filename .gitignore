@@ -1,0 +1,34 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.android-preview/
+
+# Secrets, environment files & signing keys (NEVER commit to GitHub)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.keystore.base64
+debug.keystore
+debug.keystore.base64
+google-services.json
+
+# Build outputs
+*.apk
+*.aab
+/app/release/

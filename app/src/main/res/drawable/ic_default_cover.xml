@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <!-- Base dark surface -->
+    <path android:pathData="M0,0h240v240h-240z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="240"
+                android:endY="240"
+                android:type="linear">
+                <item android:color="#232736" android:offset="0.0" />
+                <item android:color="#1A1D24" android:offset="0.6" />
+                <item android:color="#211B38" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft radial violet glow -->
+    <path android:pathData="M120,120 m-92,0 a92,92 0 1,1 184,0 a92,92 0 1,1 -184,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="120"
+                android:centerY="120"
+                android:gradientRadius="92"
+                android:type="radial">
+                <item android:color="#407C5CFF" android:offset="0.0" />
+                <item android:color="#007C5CFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle vinyl groove rings -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#26F2F3F5"
+        android:strokeWidth="1.5"
+        android:pathData="M120,120 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1AF2F3F5"
+        android:strokeWidth="1"
+        android:pathData="M120,120 m-56,0 a56,56 0 1,1 112,0 a56,56 0 1,1 -112,0" />
+    <!-- Music note icon -->
+    <path
+        android:fillColor="#A7ACB8"
+        android:pathData="M124,72 L124,132.5 C119.8,129.9 114.8,128.4 109.4,128.4 C95.9,128.4 85,138.3 85,150.5 C85,162.7 95.9,172.6 109.4,172.6 C122.9,172.6 133.8,162.7 133.8,150.5 L133.8,89 L158,89 L158,72 L124,72 Z" />
+</vector>

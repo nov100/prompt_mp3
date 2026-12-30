@@ -1,0 +1,6 @@
+{
+  "name": "MP3 Album",
+  "description": "เครื่องเล่น MP3 แบบเลือกดาวน์โหลดอัลบั้มจาก GitHub catalog.json พร้อมแตกไฟล์อัตโนมัติและเล่นแบบออฟไลน์",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
