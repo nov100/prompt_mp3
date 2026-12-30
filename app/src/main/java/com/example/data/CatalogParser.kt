@@ -61,16 +61,17 @@ object CatalogParser {
             return null
         }
 
-        val zipUrl = obj.optString("zipUrl", "").trim()
-        if (!isValidHttpUrl(zipUrl)) {
-            Log.w(TAG, "ข้ามอัลบั้ม '$id': zipUrl ไม่ถูกต้อง '$zipUrl'")
+        val rawZipUrl = obj.optString("zipUrl", "").trim()
+        if (!isValidHttpUrl(rawZipUrl)) {
+            Log.w(TAG, "ข้ามอัลบั้ม '$id': zipUrl ไม่ถูกต้อง '$rawZipUrl'")
             return null
         }
+        val zipUrl = normalizeGoogleDriveUrl(rawZipUrl)
 
         val artist = if (obj.isNull("artist")) "" else obj.optString("artist", "").trim()
 
         val rawCoverUrl = if (obj.isNull("coverUrl")) "" else obj.optString("coverUrl", "").trim()
-        val coverUrl = if (isValidHttpUrl(rawCoverUrl)) rawCoverUrl else null
+        val coverUrl = if (isValidHttpUrl(rawCoverUrl)) normalizeGoogleDriveUrl(rawCoverUrl) else null
 
         val version = if (obj.has("version") && !obj.isNull("version")) {
             val parsedVersion = obj.optInt("version", 1)
@@ -87,6 +88,16 @@ object CatalogParser {
             zipUrl = zipUrl,
             coverUrl = coverUrl,
         )
+    }
+
+    private val GOOGLE_DRIVE_FILE_REGEX =
+        Regex("""^https?://drive\.google\.com/file/d/([a-zA-Z0-9_-]+)(?:/view|/edit|/preview)?/?(?:\?.*)?$""", RegexOption.IGNORE_CASE)
+
+    fun normalizeGoogleDriveUrl(url: String): String {
+        val trimmed = url.trim()
+        val match = GOOGLE_DRIVE_FILE_REGEX.matchEntire(trimmed) ?: return trimmed
+        val fileId = match.groupValues[1]
+        return "https://drive.usercontent.google.com/download?id=$fileId&export=download&confirm=t"
     }
 
     fun isValidHttpUrl(url: String): Boolean {

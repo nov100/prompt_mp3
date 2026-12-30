@@ -192,8 +192,9 @@ class AlbumDownloadWorker(
         partFile.parentFile?.mkdirs()
         var existingBytes = if (partFile.exists()) partFile.length() else 0L
 
+        val directZipUrl = CatalogParser.normalizeGoogleDriveUrl(zipUrl)
         val reqBuilder = Request.Builder()
-            .url(zipUrl)
+            .url(directZipUrl)
             .header("Cache-Control", "no-cache")
             .header("Accept-Encoding", "identity")
 

@@ -182,4 +182,18 @@ class Mp3AlbumCoreTest {
             isCancelled = { false },
         )
     }
+
+    @Test
+    fun catalogParser_convertsGoogleDriveViewUrlToDirectDownloadWithConfirm() {
+        val converted = CatalogParser.normalizeGoogleDriveUrl(
+            "https://drive.google.com/file/d/1AbCdEf_123-xyz/view?usp=sharing"
+        )
+        assertEquals(
+            "https://drive.usercontent.google.com/download?id=1AbCdEf_123-xyz&export=download&confirm=t",
+            converted,
+        )
+
+        val direct = "https://github.com/user/repo/releases/download/v1.0/album.zip"
+        assertEquals(direct, CatalogParser.normalizeGoogleDriveUrl(direct))
+    }
 }
