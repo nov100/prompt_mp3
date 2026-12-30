@@ -5,14 +5,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val Mp3AlbumDarkColorScheme = darkColorScheme(
-    primary = AccentViolet,
-    onPrimary = TextPrimary,
-    primaryContainer = AccentVioletSoft,
-    onPrimaryContainer = AccentVioletLight,
-    secondary = AccentVioletLight,
+    primary = AccentOrange,
+    onPrimary = Color.White,
+    primaryContainer = AccentOrangeSoft,
+    onPrimaryContainer = AccentOrangeLight,
+    secondary = AccentOrangeLight,
     onSecondary = BgDark,
     secondaryContainer = CardElevatedDark,
     onSecondaryContainer = TextPrimary,
@@ -25,7 +26,7 @@ private val Mp3AlbumDarkColorScheme = darkColorScheme(
     surfaceVariant = CardElevatedDark,
     onSurfaceVariant = TextSecondary,
     surfaceContainerLowest = BgDark,
-    surfaceContainerLow = BgDark,
+    surfaceContainerLow = NavBarDark,
     surfaceContainer = CardDark,
     surfaceContainerHigh = CardElevatedDark,
     surfaceContainerHighest = BorderDark,
@@ -40,8 +41,8 @@ private val Mp3AlbumDarkColorScheme = darkColorScheme(
 private val Mp3AlbumShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable

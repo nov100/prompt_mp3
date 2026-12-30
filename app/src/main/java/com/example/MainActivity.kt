@@ -49,8 +49,10 @@ import com.example.ui.components.BottomNavBar
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.screens.AlbumDetailScreen
 import com.example.ui.screens.AllAlbumsScreen
+import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.FullPlayerScreen
 import com.example.ui.screens.LocalAlbumsScreen
+import com.example.ui.screens.QueueScreen
 import com.example.ui.theme.BgDark
 import com.example.ui.theme.CardElevatedDark
 import com.example.ui.theme.Mp3AlbumTheme
@@ -85,25 +87,28 @@ private fun Mp3AlbumRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // ขอสิทธิ์แจ้งเตือนบน Android 13+ เฉพาะตอนผู้ใช้กดดาวน์โหลดจริง
-    var pendingDownloadAlbum by remember { mutableStateOf<AlbumUiModel?>(null) }
+    // ขอสิทธิ์แจ้งเตือนบน Android 13+ เพื่อแสดงความคืบหน้าดาวน์โหลดและแถบควบคุมเพลง
+    var pendingActionAfterNotification by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
-        // ไม่ว่าจะอนุญาตหรือไม่ก็ยังเริ่มดาวน์โหลดต่อได้
-        pendingDownloadAlbum?.let { viewModel.startOrRetryDownload(it) }
-        pendingDownloadAlbum = null
+        pendingActionAfterNotification?.invoke()
+        pendingActionAfterNotification = null
     }
 
-    val requestDownloadWithPermission: (AlbumUiModel) -> Unit = { album ->
+    val runWithNotificationPermission: (() -> Unit) -> Unit = { action ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            pendingDownloadAlbum = album
+            pendingActionAfterNotification = action
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            viewModel.startOrRetryDownload(album)
+            action()
         }
+    }
+
+    val requestDownloadWithPermission: (AlbumUiModel) -> Unit = { album ->
+        runWithNotificationPermission { viewModel.startOrRetryDownload(album) }
     }
 
     // โหลด catalog.json ใหม่ทุกครั้งที่กลับเข้าแอป
@@ -134,7 +139,7 @@ private fun Mp3AlbumRoot(viewModel: MainViewModel) {
     val handleCardPrimaryAction: (AlbumUiModel) -> Unit = { album ->
         when (album.status) {
             AlbumStatus.READY_PLAY -> {
-                viewModel.playAlbum(album, trackIndex = 0)
+                runWithNotificationPermission { viewModel.playAlbum(album, trackIndex = 0) }
             }
             AlbumStatus.READY_DOWNLOAD, AlbumStatus.UPDATE_AVAILABLE, AlbumStatus.FAILED -> {
                 requestDownloadWithPermission(album)
@@ -144,6 +149,10 @@ private fun Mp3AlbumRoot(viewModel: MainViewModel) {
     }
 
     val openedAlbum = uiState.openedAlbum
+    val showBottomNav = !uiState.isQueueOpen && openedAlbum == null
+
+    val currentTrack = playbackState.currentTrack
+    val isCurrentTrackFavorite = currentTrack != null && uiState.isFavorite(currentTrack)
 
     Box(
         modifier = Modifier
@@ -169,14 +178,13 @@ private fun Mp3AlbumRoot(viewModel: MainViewModel) {
                         onPrevious = { viewModel.seekToPrevious() },
                         onTogglePlayPause = { viewModel.togglePlayPause() },
                         onNext = { viewModel.seekToNext() },
-                        onSeekTo = { viewModel.seekTo(it) },
-                        modifier = if (openedAlbum != null) {
+                        modifier = if (!showBottomNav) {
                             Modifier.navigationBarsPadding()
                         } else {
                             Modifier
                         },
                     )
-                    if (openedAlbum == null) {
+                    if (showBottomNav) {
                         BottomNavBar(
                             selectedTab = uiState.selectedTab,
                             onSelectTab = { viewModel.selectTab(it) },
@@ -190,47 +198,83 @@ private fun Mp3AlbumRoot(viewModel: MainViewModel) {
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (openedAlbum != null) {
-                    AlbumDetailScreen(
-                        album = openedAlbum,
-                        playbackState = playbackState,
-                        onBack = { viewModel.closeAlbumDetail() },
-                        onPlayTrack = { trackIndex ->
-                            viewModel.playAlbum(openedAlbum, trackIndex)
-                        },
-                        onDownloadOrUpdate = {
-                            requestDownloadWithPermission(openedAlbum)
-                        },
-                        onCancelDownload = {
-                            viewModel.cancelDownload(openedAlbum.id)
-                        },
-                        onDeleteAlbum = {
-                            viewModel.deleteLocalAlbum(openedAlbum)
-                        },
-                    )
-                } else {
-                    when (uiState.selectedTab) {
-                        MainTab.ALL -> {
-                            AllAlbumsScreen(
-                                uiState = uiState,
-                                currentPlayingAlbumId = playbackState.currentAlbumId,
-                                onSearchQueryChange = { viewModel.updateSearchQuery(it) },
-                                onRefresh = { viewModel.refreshCatalog(isManualPull = true) },
-                                onOpenAlbum = { viewModel.openAlbumDetail(it) },
-                                onPrimaryAction = handleCardPrimaryAction,
-                                onCancelDownload = { viewModel.cancelDownload(it) },
-                            )
-                        }
+                when {
+                    uiState.isQueueOpen -> {
+                        QueueScreen(
+                            playbackState = playbackState,
+                            onBack = { viewModel.closeQueue() },
+                            onPlayQueueItem = { viewModel.playQueueItem(it) },
+                            onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
+                            onRemoveQueueItem = { viewModel.removeQueueItem(it) },
+                            onClearUpcoming = { viewModel.clearUpcomingQueue() },
+                        )
+                    }
 
-                        MainTab.LOCAL -> {
-                            LocalAlbumsScreen(
-                                uiState = uiState,
-                                currentPlayingAlbumId = playbackState.currentAlbumId,
-                                onGoToAllAlbums = { viewModel.selectTab(MainTab.ALL) },
-                                onOpenAlbum = { viewModel.openAlbumDetail(it) },
-                                onPrimaryAction = handleCardPrimaryAction,
-                                onCancelDownload = { viewModel.cancelDownload(it) },
-                            )
+                    openedAlbum != null -> {
+                        AlbumDetailScreen(
+                            album = openedAlbum,
+                            playbackState = playbackState,
+                            isTrackFavorite = { uiState.isFavorite(it) },
+                            onBack = { viewModel.closeAlbumDetail() },
+                            onPlayTrack = { trackIndex ->
+                                runWithNotificationPermission { viewModel.playAlbum(openedAlbum, trackIndex) }
+                            },
+                            onShufflePlay = {
+                                runWithNotificationPermission { viewModel.playAlbum(openedAlbum, shuffle = true) }
+                            },
+                            onPlayNext = { viewModel.playNext(it) },
+                            onAddToQueue = { viewModel.addToQueue(it) },
+                            onAddAlbumToQueue = { viewModel.addAlbumToQueue(openedAlbum) },
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onDownloadOrUpdate = { requestDownloadWithPermission(openedAlbum) },
+                            onCancelDownload = { viewModel.cancelDownload(openedAlbum.id) },
+                            onDeleteAlbum = { viewModel.deleteLocalAlbum(openedAlbum) },
+                        )
+                    }
+
+                    else -> {
+                        when (uiState.selectedTab) {
+                            MainTab.ALL -> {
+                                AllAlbumsScreen(
+                                    uiState = uiState,
+                                    currentPlayingAlbumId = playbackState.currentAlbumId,
+                                    onSearchQueryChange = { viewModel.updateSearchQuery(it) },
+                                    onRefresh = { viewModel.refreshCatalog(isManualPull = true) },
+                                    onOpenAlbum = { viewModel.openAlbumDetail(it) },
+                                    onPrimaryAction = handleCardPrimaryAction,
+                                    onCancelDownload = { viewModel.cancelDownload(it) },
+                                )
+                            }
+
+                            MainTab.LOCAL -> {
+                                LocalAlbumsScreen(
+                                    uiState = uiState,
+                                    currentPlayingAlbumId = playbackState.currentAlbumId,
+                                    onGoToAllAlbums = { viewModel.selectTab(MainTab.ALL) },
+                                    onOpenAlbum = { viewModel.openAlbumDetail(it) },
+                                    onPrimaryAction = handleCardPrimaryAction,
+                                    onCancelDownload = { viewModel.cancelDownload(it) },
+                                )
+                            }
+
+                            MainTab.FAVORITES -> {
+                                FavoritesScreen(
+                                    uiState = uiState,
+                                    currentPlayingFilePath = playbackState.currentFilePath,
+                                    onSearchQueryChange = { viewModel.updateFavoritesSearchQuery(it) },
+                                    onPlayFavorite = { fav ->
+                                        runWithNotificationPermission { viewModel.playFavorites(startFavorite = fav) }
+                                    },
+                                    onPlayAll = {
+                                        runWithNotificationPermission { viewModel.playFavorites() }
+                                    },
+                                    onShufflePlay = {
+                                        runWithNotificationPermission { viewModel.playFavorites(shuffle = true) }
+                                    },
+                                    onRemoveFavorite = { viewModel.removeFavorite(it) },
+                                    onClearAllFavorites = { viewModel.clearAllFavorites() },
+                                )
+                            }
                         }
                     }
                 }
@@ -245,11 +289,20 @@ private fun Mp3AlbumRoot(viewModel: MainViewModel) {
         ) {
             FullPlayerScreen(
                 playbackState = playbackState,
+                isFavorite = isCurrentTrackFavorite,
                 onClose = { viewModel.closeFullPlayer() },
+                onOpenAlbum = { viewModel.openCurrentAlbumFromPlayer() },
+                onOpenQueue = { viewModel.openQueue() },
+                onToggleFavorite = { currentTrack?.let { viewModel.toggleFavorite(it) } },
+                onToggleShuffle = { viewModel.toggleShuffle() },
+                onCycleRepeat = { viewModel.cycleRepeatMode() },
                 onPrevious = { viewModel.seekToPrevious() },
                 onTogglePlayPause = { viewModel.togglePlayPause() },
                 onNext = { viewModel.seekToNext() },
                 onSeekTo = { viewModel.seekTo(it) },
+                onSelectSpeed = { viewModel.setPlaybackSpeed(it) },
+                onSelectSleepMinutes = { viewModel.setSleepTimerMinutes(it) },
+                onSelectSleepEndOfTrack = { viewModel.setSleepTimerEndOfTrack() },
             )
         }
     }

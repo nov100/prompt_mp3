@@ -45,9 +45,9 @@ import com.example.data.AlbumStatus
 import com.example.data.AlbumStorage
 import com.example.data.AlbumUiModel
 import com.example.data.DownloadState
-import com.example.ui.theme.AccentViolet
-import com.example.ui.theme.AccentVioletLight
-import com.example.ui.theme.AccentVioletSoft
+import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentOrangeLight
+import com.example.ui.theme.AccentOrangeSoft
 import com.example.ui.theme.BorderDark
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.StatusErrorRed
@@ -70,7 +70,7 @@ fun AlbumCard(
     modifier: Modifier = Modifier,
 ) {
     val borderStroke = if (isCurrentlyPlaying) {
-        BorderStroke(1.5.dp, AccentViolet)
+        BorderStroke(1.5.dp, AccentOrange)
     } else {
         BorderStroke(1.dp, BorderDark.copy(alpha = 0.7f))
     }
@@ -101,7 +101,7 @@ fun AlbumCard(
                 // ป้าย "ใหม่"
                 if (album.isNew && album.status == AlbumStatus.READY_DOWNLOAD) {
                     Surface(
-                        color = AccentViolet,
+                        color = AccentOrange,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -122,7 +122,7 @@ fun AlbumCard(
             Text(
                 text = album.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrentlyPlaying) AccentVioletLight else TextPrimary,
+                color = if (isCurrentlyPlaying) AccentOrangeLight else TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -165,12 +165,12 @@ private fun AlbumStatusLabel(
     modifier: Modifier = Modifier,
 ) {
     val (label, textColor, bgColor) = when (val dl = album.downloadState) {
-        is DownloadState.Queued -> Triple("รอดาวน์โหลด", AccentVioletLight, AccentVioletSoft)
+        is DownloadState.Queued -> Triple("รอดาวน์โหลด", AccentOrangeLight, AccentOrangeSoft)
         is DownloadState.Downloading -> {
             val pctText = if (dl.totalBytes > 0L) "กำลังโหลด ${dl.progressPercent}%" else "กำลังโหลด…"
-            Triple(pctText, AccentVioletLight, AccentVioletSoft)
+            Triple(pctText, AccentOrangeLight, AccentOrangeSoft)
         }
-        is DownloadState.Extracting -> Triple("กำลังแตกไฟล์", AccentVioletLight, AccentVioletSoft)
+        is DownloadState.Extracting -> Triple("กำลังแตกไฟล์", AccentOrangeLight, AccentOrangeSoft)
         is DownloadState.Failed -> Triple("ดาวน์โหลดล้มเหลว", StatusErrorRed, StatusErrorRedBg)
         is DownloadState.Idle -> when {
             album.hasUpdate -> Triple("มีอัปเดต", StatusUpdateAmber, StatusUpdateAmberBg)
@@ -214,7 +214,7 @@ private fun AlbumCardActionButton(
             OutlinedButton(
                 onClick = onCancelDownload,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, AccentOrange.copy(alpha = 0.7f)),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -228,16 +228,16 @@ private fun AlbumCardActionButton(
                     Box(contentAlignment = Alignment.Center) {
                         if (indeterminate) {
                             CircularProgressIndicator(
-                                color = AccentViolet,
-                                trackColor = AccentVioletSoft,
+                                color = AccentOrange,
+                                trackColor = AccentOrangeSoft,
                                 strokeWidth = 2.5.dp,
                                 modifier = Modifier.size(22.dp),
                             )
                         } else {
                             CircularProgressIndicator(
                                 progress = { progress / 100f },
-                                color = AccentViolet,
-                                trackColor = AccentVioletSoft,
+                                color = AccentOrange,
+                                trackColor = AccentOrangeSoft,
                                 strokeWidth = 2.5.dp,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -267,8 +267,8 @@ private fun AlbumCardActionButton(
                 enabled = false,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    disabledContainerColor = AccentVioletSoft,
-                    disabledContentColor = AccentVioletLight,
+                    disabledContainerColor = AccentOrangeSoft,
+                    disabledContentColor = AccentOrangeLight,
                 ),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 modifier = Modifier
@@ -276,7 +276,7 @@ private fun AlbumCardActionButton(
                     .heightIn(min = 48.dp),
             ) {
                 CircularProgressIndicator(
-                    color = AccentVioletLight,
+                    color = AccentOrangeLight,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp),
                 )
@@ -362,8 +362,8 @@ private fun AlbumCardActionButton(
                     onClick = onPrimaryAction,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = AccentVioletSoft,
-                        contentColor = AccentVioletLight,
+                        containerColor = AccentOrangeSoft,
+                        contentColor = AccentOrangeLight,
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
@@ -390,8 +390,8 @@ private fun AlbumCardActionButton(
                     onClick = onPrimaryAction,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentViolet,
-                        contentColor = TextPrimary,
+                        containerColor = AccentOrange,
+                        contentColor = androidx.compose.ui.graphics.Color.White,
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier

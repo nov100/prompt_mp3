@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import com.example.data.AlbumDownloadManager
 import com.example.data.AlbumStorage
 import com.example.data.CatalogRepository
+import com.example.data.FavoritesRepository
 import com.example.playback.PlayerController
 
 class Mp3AlbumApp : Application() {
@@ -47,6 +48,7 @@ class Mp3AlbumApp : Application() {
 class AppContainer(application: Application) {
     val storage by lazy { AlbumStorage(application) }
     val catalogRepository by lazy { CatalogRepository(application, storage) }
+    val favoritesRepository by lazy { FavoritesRepository(application) }
     val downloadManager by lazy { AlbumDownloadManager(application) }
     val playerController by lazy { PlayerController(application) }
 }

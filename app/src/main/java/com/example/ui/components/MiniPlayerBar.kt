@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,30 +19,24 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.playback.PlaybackUiState
-import com.example.ui.theme.AccentViolet
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.BorderDark
 import com.example.ui.theme.CardElevatedDark
 import com.example.ui.theme.TextPrimary
@@ -54,43 +50,38 @@ fun MiniPlayerBar(
     onPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
-    onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!playbackState.hasActiveTrack) return
 
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekFraction by remember { mutableFloatStateOf(0f) }
-
     val duration = playbackState.durationMs.coerceAtLeast(1L)
-    val currentFraction = (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    val sliderValue = if (isSeeking) seekFraction else currentFraction
+    val progress = (playbackState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("mini_player_bar"),
         shape = RoundedCornerShape(16.dp),
         color = CardElevatedDark,
-        border = BorderStroke(1.dp, BorderDark),
-        tonalElevation = 4.dp,
+        border = BorderStroke(0.5.dp, BorderDark),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenFullPlayer)
-                .padding(top = 8.dp, start = 8.dp, end = 8.dp, bottom = 0.dp),
+                .clickable(onClick = onOpenFullPlayer),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 AlbumCover(
                     coverModel = playbackState.currentCoverPath?.let { File(it) },
-                    cornerRadius = 12.dp,
+                    cornerRadius = 10.dp,
                     contentDescription = playbackState.currentAlbumTitle,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(46.dp),
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -98,13 +89,13 @@ fun MiniPlayerBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = playbackState.currentTrackTitle,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = playbackState.currentArtist.ifBlank { playbackState.currentAlbumTitle },
+                        text = playbackState.currentAlbumTitle.ifBlank { playbackState.currentArtist },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -124,20 +115,24 @@ fun MiniPlayerBar(
                     )
                 }
 
-                FilledIconButton(
+                IconButton(
                     onClick = onTogglePlayPause,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = AccentViolet,
-                        contentColor = TextPrimary,
-                    ),
                     modifier = Modifier.testTag("mini_player_play_pause"),
                 ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(R.string.content_desc_play_pause),
-                        modifier = Modifier.size(26.dp),
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(AccentOrange),
+                    ) {
+                        Icon(
+                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.content_desc_play_pause),
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
 
                 IconButton(
@@ -154,29 +149,20 @@ fun MiniPlayerBar(
                 }
             }
 
-            // แถบเลื่อนเวลาในแถบเล่นเพลงด้านล่าง
-            Slider(
-                value = sliderValue,
-                onValueChange = { fraction ->
-                    isSeeking = true
-                    seekFraction = fraction
-                },
-                onValueChangeFinished = {
-                    val targetMs = (seekFraction * duration).toLong()
-                    onSeekTo(targetMs)
-                    isSeeking = false
-                },
-                colors = SliderDefaults.colors(
-                    thumbColor = AccentViolet,
-                    activeTrackColor = AccentViolet,
-                    inactiveTrackColor = BorderDark,
-                ),
+            // แถบแสดงความคืบหน้าบางสีส้มด้านล่างแถบเล่นเพลง
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
-                    .padding(horizontal = 4.dp)
-                    .testTag("mini_player_slider"),
-            )
+                    .height(2.5.dp)
+                    .background(BorderDark.copy(alpha = 0.5f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(2.5.dp)
+                        .background(AccentOrange),
+                )
+            }
         }
     }
 }

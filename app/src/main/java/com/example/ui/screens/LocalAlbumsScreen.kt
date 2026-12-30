@@ -40,8 +40,8 @@ import com.example.data.AlbumStorage
 import com.example.data.AlbumUiModel
 import com.example.ui.MainUiState
 import com.example.ui.components.AlbumCard
-import com.example.ui.theme.AccentViolet
-import com.example.ui.theme.AccentVioletLight
+import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.AccentOrangeLight
 import com.example.ui.theme.BorderDark
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.TextPrimary
@@ -85,7 +85,7 @@ fun LocalAlbumsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Storage,
                             contentDescription = null,
-                            tint = AccentVioletLight,
+                            tint = AccentOrangeLight,
                             modifier = Modifier.size(22.dp),
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -121,7 +121,7 @@ fun LocalAlbumsScreen(
                     Icon(
                         imageVector = Icons.Rounded.LibraryMusic,
                         contentDescription = null,
-                        tint = AccentVioletLight,
+                        tint = AccentOrangeLight,
                         modifier = Modifier.size(64.dp),
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -143,8 +143,8 @@ fun LocalAlbumsScreen(
                         onClick = onGoToAllAlbums,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AccentViolet,
-                            contentColor = TextPrimary,
+                            containerColor = AccentOrange,
+                            contentColor = androidx.compose.ui.graphics.Color.White,
                         ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)

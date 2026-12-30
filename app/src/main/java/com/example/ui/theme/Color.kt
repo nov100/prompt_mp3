@@ -2,23 +2,25 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ชุดสีธีมมืดตามข้อกำหนดของแอป MP3 Album
-val BgDark = Color(0xFF0F1115)
-val CardDark = Color(0xFF1A1D24)
-val CardElevatedDark = Color(0xFF232732)
-val BorderDark = Color(0xFF2B303D)
+// ชุดสีธีมมืดและสีส้ม #F56A00 ตามดีไซน์ MP3 Album
+val BgDark = Color(0xFF0E0E10)
+val NavBarDark = Color(0xFF17171B)
+val CardDark = Color(0xFF1B1B1F)
+val CardElevatedDark = Color(0xFF26262C)
+val PillDark = Color(0xFF222227)
+val BorderDark = Color(0xFF313138)
 
-val AccentViolet = Color(0xFF7C5CFF)
-val AccentVioletPressed = Color(0xFF6847F5)
-val AccentVioletSoft = Color(0xFF272047)
-val AccentVioletLight = Color(0xFFB3A1FF)
+val AccentOrange = Color(0xFFF56A00)
+val AccentOrangePressed = Color(0xFFDC5E00)
+val AccentOrangeSoft = Color(0xFF331C0B)
+val AccentOrangeLight = Color(0xFFFF984A)
 
-val TextPrimary = Color(0xFFF2F3F5)
-val TextSecondary = Color(0xFFA7ACB8)
+val TextPrimary = Color(0xFFF5F5F7)
+val TextSecondary = Color(0xFFA0A0AB)
 
 val StatusReadyGreen = Color(0xFF34D399)
-val StatusReadyGreenBg = Color(0xFF153028)
+val StatusReadyGreenBg = Color(0xFF142D25)
 val StatusUpdateAmber = Color(0xFFFBBF24)
-val StatusUpdateAmberBg = Color(0xFF352A12)
+val StatusUpdateAmberBg = Color(0xFF352811)
 val StatusErrorRed = Color(0xFFF87171)
 val StatusErrorRedBg = Color(0xFF361A1D)

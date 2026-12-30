@@ -9,7 +9,10 @@ import com.example.data.AlbumUiModel
 import com.example.data.CatalogAlbum
 import com.example.data.CatalogLoadResult
 import com.example.data.DownloadState
+import com.example.data.FavoriteTrack
+import com.example.data.FavoritesRepository
 import com.example.data.LocalAlbum
+import com.example.data.TrackItem
 import com.example.playback.PlaybackUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,12 +28,14 @@ import kotlinx.coroutines.withContext
 enum class MainTab {
     ALL,
     LOCAL,
+    FAVORITES,
 }
 
 @Immutable
 data class MainUiState(
     val selectedTab: MainTab = MainTab.ALL,
     val searchQuery: String = "",
+    val favoritesSearchQuery: String = "",
     val isInitialLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val isOffline: Boolean = false,
@@ -38,9 +43,12 @@ data class MainUiState(
     val offlineBannerMessage: String? = null,
     val allAlbums: List<AlbumUiModel> = emptyList(),
     val localAlbums: List<AlbumUiModel> = emptyList(),
+    val favoriteTracks: List<FavoriteTrack> = emptyList(),
+    val favoriteKeys: Set<String> = emptySet(),
     val totalLocalSizeBytes: Long = 0L,
     val openedAlbumId: String? = null,
     val isFullPlayerOpen: Boolean = false,
+    val isQueueOpen: Boolean = false,
     val lastUpdatedMillis: Long = 0L,
     val skippedCatalogEntries: Int = 0,
 ) {
@@ -54,12 +62,28 @@ data class MainUiState(
             }
         }
 
+    val filteredFavorites: List<FavoriteTrack>
+        get() {
+            val q = favoritesSearchQuery.trim()
+            if (q.isEmpty()) return favoriteTracks
+            return favoriteTracks.filter { fav ->
+                fav.title.contains(q, ignoreCase = true) ||
+                    fav.albumTitle.contains(q, ignoreCase = true) ||
+                    fav.artist.contains(q, ignoreCase = true)
+            }
+        }
+
     val openedAlbum: AlbumUiModel?
         get() {
             val id = openedAlbumId ?: return null
             return allAlbums.firstOrNull { it.id == id }
                 ?: localAlbums.firstOrNull { it.id == id }
         }
+
+    fun isFavorite(track: TrackItem): Boolean {
+        val key = FavoritesRepository.buildFavoriteKey(track)
+        return key in favoriteKeys || favoriteTracks.any { it.filePath == track.filePath }
+    }
 }
 
 class MainViewModel(
@@ -68,6 +92,7 @@ class MainViewModel(
 
     private val storage = container.storage
     private val catalogRepository = container.catalogRepository
+    private val favoritesRepository = container.favoritesRepository
     private val downloadManager = container.downloadManager
     private val playerController = container.playerController
 
@@ -76,33 +101,48 @@ class MainViewModel(
 
     val playbackState: StateFlow<PlaybackUiState> = playerController.state
 
-    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
     private var cachedCatalogAlbums: List<CatalogAlbum> = emptyList()
     private var newAlbumIds: Set<String> = emptySet()
     private var localAlbumRecords: List<LocalAlbum> = emptyList()
+    private var favoriteRecords: List<FavoriteTrack> = emptyList()
     private var downloadStates: Map<String, DownloadState> = emptyMap()
     private var lastSucceededSignature: String = ""
     private var lastResumeRefreshMillis: Long = 0L
 
     init {
         playerController.connect()
+        observePlayerEvents()
         loadInitialLocalAndCache()
         observeDownloads()
         refreshCatalog(isManualPull = false)
     }
 
+    private fun observePlayerEvents() {
+        viewModelScope.launch {
+            playerController.events.collect { message ->
+                _snackbarMessages.tryEmit(message)
+            }
+        }
+    }
+
     private fun loadInitialLocalAndCache() {
         viewModelScope.launch {
-            val (cache, locals) = withContext(Dispatchers.IO) {
-                catalogRepository.loadCachedPayload() to storage.loadLocalAlbums()
+            val (cache, locals, rawFavorites) = withContext(Dispatchers.IO) {
+                Triple(
+                    catalogRepository.loadCachedPayload(),
+                    storage.loadLocalAlbums(),
+                    favoritesRepository.loadFavorites(),
+                )
             }
             if (cache != null) {
                 cachedCatalogAlbums = cache.albums
                 newAlbumIds = cache.newAlbumIds
             }
             localAlbumRecords = locals
+            favoriteRecords = reconcileAndPersistFavorites(rawFavorites, locals)
             rebuildAlbumLists(
                 isInitialLoading = cachedCatalogAlbums.isEmpty() && locals.isEmpty(),
                 lastUpdatedMillis = cache?.lastUpdatedMillis ?: 0L,
@@ -122,6 +162,8 @@ class MainViewModel(
                 if (newlyCompleted) {
                     val locals = withContext(Dispatchers.IO) { storage.loadLocalAlbums() }
                     localAlbumRecords = locals
+                    favoriteRecords = reconcileAndPersistFavorites(favoriteRecords, locals)
+                    playerController.reconcileQueueWithLocalAlbums(locals, storage::buildTrackItems)
                     _snackbarMessages.tryEmit("ดาวน์โหลดและแตกไฟล์อัลบั้มเรียบร้อย พร้อมเล่นแล้ว")
                 }
 
@@ -152,6 +194,8 @@ class MainViewModel(
             // อัปเดตข้อมูลในเครื่องควบคู่ไปด้วยเสมอ
             val refreshedLocals = withContext(Dispatchers.IO) { storage.loadLocalAlbums() }
             localAlbumRecords = refreshedLocals
+            favoriteRecords = reconcileAndPersistFavorites(favoriteRecords, refreshedLocals)
+            playerController.reconcileQueueWithLocalAlbums(refreshedLocals, storage::buildTrackItems)
 
             when (val result = catalogRepository.fetchCatalog()) {
                 is CatalogLoadResult.Success -> {
@@ -221,8 +265,18 @@ class MainViewModel(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun updateFavoritesSearchQuery(query: String) {
+        _uiState.update { it.copy(favoritesSearchQuery = query) }
+    }
+
     fun openAlbumDetail(albumId: String) {
-        _uiState.update { it.copy(openedAlbumId = albumId) }
+        _uiState.update {
+            it.copy(
+                openedAlbumId = albumId,
+                isFullPlayerOpen = false,
+                isQueueOpen = false,
+            )
+        }
         viewModelScope.launch(Dispatchers.IO) {
             catalogRepository.markAlbumSeen(albumId)
         }
@@ -232,18 +286,31 @@ class MainViewModel(
         }
     }
 
+    fun openCurrentAlbumFromPlayer() {
+        val albumId = playbackState.value.currentAlbumId ?: return
+        openAlbumDetail(albumId)
+    }
+
     fun closeAlbumDetail() {
         _uiState.update { it.copy(openedAlbumId = null) }
     }
 
     fun openFullPlayer() {
         if (playbackState.value.hasActiveTrack) {
-            _uiState.update { it.copy(isFullPlayerOpen = true) }
+            _uiState.update { it.copy(isFullPlayerOpen = true, isQueueOpen = false) }
         }
     }
 
     fun closeFullPlayer() {
         _uiState.update { it.copy(isFullPlayerOpen = false) }
+    }
+
+    fun openQueue() {
+        _uiState.update { it.copy(isQueueOpen = true, isFullPlayerOpen = false) }
+    }
+
+    fun closeQueue() {
+        _uiState.update { it.copy(isQueueOpen = false) }
     }
 
     fun startOrRetryDownload(album: AlbumUiModel) {
@@ -266,9 +333,97 @@ class MainViewModel(
         _snackbarMessages.tryEmit("ยกเลิกการดาวน์โหลดแล้ว (สามารถกดโหลดต่อภายหลังได้)")
     }
 
-    fun playAlbum(album: AlbumUiModel, trackIndex: Int = 0) {
+    fun playAlbum(album: AlbumUiModel, trackIndex: Int = 0, shuffle: Boolean = false) {
         if (!album.isDownloaded) return
-        playerController.playAlbum(album, trackIndex)
+        playerController.playAlbum(album, trackIndex, shuffle = shuffle)
+    }
+
+    fun playFavorites(startFavorite: FavoriteTrack? = null, shuffle: Boolean = false) {
+        val playableFavorites = favoriteRecords.filter { it.isAvailable }
+        if (playableFavorites.isEmpty()) {
+            _snackbarMessages.tryEmit("ไม่พบไฟล์เพลงโปรดที่พร้อมเล่นในเครื่อง")
+            return
+        }
+        if (shuffle) {
+            playerController.playTracks(playableFavorites.map { it.toTrackItem() }.shuffled(), startIndex = 0)
+            return
+        }
+        val tracks = playableFavorites.map { it.toTrackItem() }
+        val startIndex = if (startFavorite != null) {
+            playableFavorites.indexOfFirst { it.id == startFavorite.id }.coerceAtLeast(0)
+        } else {
+            0
+        }
+        playerController.playTracks(tracks, startIndex = startIndex)
+    }
+
+    fun toggleFavorite(track: TrackItem) {
+        val (updated, isNowFavorite) = FavoritesRepository.toggleFavorite(favoriteRecords, track)
+        favoriteRecords = updated
+        publishFavorites()
+        viewModelScope.launch(Dispatchers.IO) {
+            favoritesRepository.saveFavorites(updated)
+        }
+        val msg = if (isNowFavorite) {
+            "เพิ่ม \"${track.title}\" ในเพลงโปรดแล้ว"
+        } else {
+            "ลบ \"${track.title}\" ออกจากเพลงโปรดแล้ว"
+        }
+        _snackbarMessages.tryEmit(msg)
+    }
+
+    fun removeFavorite(fav: FavoriteTrack) {
+        val updated = favoriteRecords.filterNot { it.id == fav.id }
+        favoriteRecords = updated
+        publishFavorites()
+        viewModelScope.launch(Dispatchers.IO) {
+            favoritesRepository.saveFavorites(updated)
+        }
+        _snackbarMessages.tryEmit("ลบ \"${fav.title}\" ออกจากเพลงโปรดแล้ว")
+    }
+
+    fun clearAllFavorites() {
+        favoriteRecords = emptyList()
+        publishFavorites()
+        viewModelScope.launch(Dispatchers.IO) {
+            favoritesRepository.saveFavorites(emptyList())
+        }
+        _snackbarMessages.tryEmit("ล้างรายการเพลงโปรดทั้งหมดแล้ว")
+    }
+
+    fun playNext(track: TrackItem) {
+        if (playerController.playNext(track)) {
+            _snackbarMessages.tryEmit("ตั้งให้เล่น \"${track.title}\" เป็นเพลงถัดไป")
+        }
+    }
+
+    fun addToQueue(track: TrackItem) {
+        if (playerController.addToQueue(track)) {
+            _snackbarMessages.tryEmit("เพิ่ม \"${track.title}\" ต่อท้ายคิวแล้ว")
+        }
+    }
+
+    fun addAlbumToQueue(album: AlbumUiModel) {
+        if (!album.isDownloaded || album.tracks.isEmpty()) return
+        album.tracks.forEach { playerController.addToQueue(it) }
+        _snackbarMessages.tryEmit("เพิ่มทั้งอัลบั้ม \"${album.title}\" ต่อท้ายคิวแล้ว")
+    }
+
+    fun playQueueItem(queueIndex: Int) {
+        playerController.playQueueItem(queueIndex)
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        playerController.moveQueueItem(fromIndex, toIndex)
+    }
+
+    fun removeQueueItem(queueIndex: Int) {
+        playerController.removeQueueItem(queueIndex)
+    }
+
+    fun clearUpcomingQueue() {
+        playerController.clearUpcomingQueue()
+        _snackbarMessages.tryEmit("ล้างคิวเพลงถัดไปเรียบร้อย")
     }
 
     fun togglePlayPause() {
@@ -287,6 +442,38 @@ class MainViewModel(
         playerController.seekToPrevious()
     }
 
+    fun toggleShuffle() {
+        playerController.toggleShuffle()
+    }
+
+    fun cycleRepeatMode() {
+        playerController.cycleRepeatMode()
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        playerController.setPlaybackSpeed(speed)
+        _snackbarMessages.tryEmit("ตั้งความเร็วการเล่นเป็น ${formatSpeedLabel(speed)}")
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        playerController.setSleepTimerMinutes(minutes)
+        if (minutes <= 0) {
+            _snackbarMessages.tryEmit("ปิดการตั้งเวลาปิดเพลงแล้ว")
+        } else {
+            _snackbarMessages.tryEmit("จะหยุดเล่นอัตโนมัติใน $minutes นาที")
+        }
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        playerController.setSleepTimerEndOfTrack()
+        _snackbarMessages.tryEmit("จะหยุดเล่นอัตโนมัติเมื่อจบเพลงนี้")
+    }
+
+    fun cancelSleepTimer() {
+        playerController.cancelSleepTimer()
+        _snackbarMessages.tryEmit("ยกเลิกการตั้งเวลาปิดเพลงแล้ว")
+    }
+
     fun clearPlaybackError() {
         playerController.clearError()
     }
@@ -294,11 +481,14 @@ class MainViewModel(
     fun deleteLocalAlbum(album: AlbumUiModel) {
         viewModelScope.launch {
             downloadManager.cancelDownload(album.id)
-            playerController.stopIfPlayingAlbum(album.id)
+            // ลบเพลงของอัลบั้มออกจากคิวอย่างปลอดภัยโดยไม่ให้เพลงจากอัลบั้มอื่นหรือแอปแครช
+            playerController.removeAlbumFromQueue(album.id)
             val deleted = withContext(Dispatchers.IO) {
                 storage.deleteLocalAlbum(album.id)
             }
-            localAlbumRecords = withContext(Dispatchers.IO) { storage.loadLocalAlbums() }
+            val updatedLocals = withContext(Dispatchers.IO) { storage.loadLocalAlbums() }
+            localAlbumRecords = updatedLocals
+            favoriteRecords = reconcileAndPersistFavorites(favoriteRecords, updatedLocals)
             if (deleted) {
                 _snackbarMessages.tryEmit("ลบอัลบั้ม \"${album.title}\" ออกจากเครื่องแล้ว")
             } else {
@@ -309,6 +499,35 @@ class MainViewModel(
                 _uiState.update { it.copy(openedAlbumId = null) }
             }
             rebuildAlbumLists()
+        }
+    }
+
+    private suspend fun reconcileAndPersistFavorites(
+        current: List<FavoriteTrack>,
+        locals: List<LocalAlbum>,
+    ): List<FavoriteTrack> {
+        val reconciled = withContext(Dispatchers.IO) {
+            FavoritesRepository.reconcileWithLocalAlbums(
+                favorites = current,
+                localAlbums = locals,
+                buildTracks = storage::buildTrackItems,
+            )
+        }
+        if (reconciled != current) {
+            withContext(Dispatchers.IO) {
+                favoritesRepository.saveFavorites(reconciled)
+            }
+        }
+        return reconciled
+    }
+
+    private fun publishFavorites() {
+        val keys = favoriteRecords.mapTo(mutableSetOf()) { it.id }
+        _uiState.update {
+            it.copy(
+                favoriteTracks = favoriteRecords,
+                favoriteKeys = keys,
+            )
         }
     }
 
@@ -364,12 +583,15 @@ class MainViewModel(
         }
 
         val totalBytes = localModels.sumOf { it.localSizeBytes }
+        val favKeys = favoriteRecords.mapTo(mutableSetOf()) { it.id }
 
         _uiState.update {
             it.copy(
                 isInitialLoading = isInitialLoading,
                 allAlbums = catalogModels,
                 localAlbums = localModels,
+                favoriteTracks = favoriteRecords,
+                favoriteKeys = favKeys,
                 totalLocalSizeBytes = totalBytes,
                 lastUpdatedMillis = lastUpdatedMillis,
             )
@@ -379,6 +601,21 @@ class MainViewModel(
     override fun onCleared() {
         playerController.release()
         super.onCleared()
+    }
+
+    companion object {
+        fun formatSpeedLabel(speed: Float): String {
+            return when (speed) {
+                0.5f -> "0.5x"
+                0.75f -> "0.75x"
+                1.0f -> "1.0x"
+                1.25f -> "1.25x"
+                1.5f -> "1.5x"
+                1.75f -> "1.75x"
+                2.0f -> "2.0x"
+                else -> String.format(java.util.Locale.US, "%.2fx", speed).trimEnd('0').replace(".x", ".0x")
+            }
+        }
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

@@ -50,7 +50,7 @@ import com.example.data.AlbumUiModel
 import com.example.ui.MainUiState
 import com.example.ui.components.AlbumCard
 import com.example.ui.components.ShimmerAlbumGrid
-import com.example.ui.theme.AccentViolet
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.BorderDark
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.StatusErrorRed
@@ -99,14 +99,14 @@ fun AllAlbumsScreen(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = null,
-                    tint = if (uiState.isRefreshing) TextSecondary else AccentViolet,
+                    tint = if (uiState.isRefreshing) TextSecondary else AccentOrange,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = if (uiState.isRefreshing) "กำลังโหลด…" else stringResource(R.string.action_refresh),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (uiState.isRefreshing) TextSecondary else AccentViolet,
+                    color = if (uiState.isRefreshing) TextSecondary else AccentOrange,
                 )
             }
         }
@@ -148,11 +148,11 @@ fun AllAlbumsScreen(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CardDark,
                 unfocusedContainerColor = CardDark,
-                focusedBorderColor = AccentViolet,
+                focusedBorderColor = AccentOrange,
                 unfocusedBorderColor = BorderDark,
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary,
-                cursorColor = AccentViolet,
+                cursorColor = AccentOrange,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -372,8 +372,8 @@ private fun CatalogErrorState(
                 onClick = onRetry,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentViolet,
-                    contentColor = TextPrimary,
+                    containerColor = AccentOrange,
+                    contentColor = androidx.compose.ui.graphics.Color.White,
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
