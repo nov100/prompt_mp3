@@ -6,7 +6,7 @@ package com.example
  */
 object AppConfig {
     const val CATALOG_URL =
-        "https://raw.githubusercontent.com/xoxo5609/prompt_mp3/main/catalog.json"
+        "https://raw.githubusercontent.com/nov100/prompt_mp3/main/catalog.json"
 
     const val NOTIFICATION_CHANNEL_PLAYBACK = "mp3_album_playback"
     const val NOTIFICATION_CHANNEL_DOWNLOAD = "mp3_album_downloads"
