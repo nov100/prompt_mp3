@@ -2,17 +2,15 @@
   "albums": [
     {
       "id": "album-001",
-      "title": "ชื่ออัลบั้มตัวอย่าง 1",
-      "artist": "ชื่อศิลปิน",
+      "title": "LabanoonLoveพ.ศ.2551",
       "version": 1,
-      "zipUrl": "https://github.com/USERNAME/REPO/releases/download/v1.0/album-001.zip",
-      "coverUrl": "https://raw.githubusercontent.com/USERNAME/REPO/main/covers/album-001.jpg"
+      "zipUrl": "https://drive.google.com/file/d/120S_v5zXb9gSyw1felG9u1bh0GMOKYGJ/view"
     },
     {
       "id": "album-002",
-      "title": "ชื่ออัลบั้มตัวอย่าง 2",
+      "title": "BigAssพ.ศ.2550",
       "version": 1,
-      "zipUrl": "https://github.com/USERNAME/REPO/releases/download/v1.0/album-002.zip"
+      "zipUrl": "https://drive.google.com/file/d/1C5m5j8AVuyYIfjjPskdHmcTk4fgR-mov/view"
     }
   ]
 }
