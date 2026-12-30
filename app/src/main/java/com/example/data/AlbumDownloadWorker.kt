@@ -51,7 +51,9 @@ class AlbumDownloadWorker(
         }
 
         val notificationId = NOTIFICATION_BASE_ID + (albumId.hashCode() and 0x0FFF)
-        val partFile = storage.downloadPartFile(albumId)
+        val partFile = storage.downloadPartFile(albumId, albumVersion, zipUrl)
+        // ลบไฟล์ค้างของเวอร์ชันหรือลิงก์เก่า ป้องกันไฟล์เก่าปนกับไฟล์ใหม่
+        storage.clearDownloadPart(albumId, keep = partFile)
         val tempExtractDir = storage.tempExtractDir(albumId)
 
         try {

@@ -22,7 +22,17 @@ class AlbumStorage(private val context: Context) {
     fun albumDir(albumId: String): File = File(albumsRootDir, sanitizeId(albumId))
     fun tempExtractDir(albumId: String): File = File(tempExtractRootDir, sanitizeId(albumId))
     fun tempBackupDir(albumId: String): File = File(tempBackupRootDir, sanitizeId(albumId))
-    fun downloadPartFile(albumId: String): File = File(downloadsDir, "${sanitizeId(albumId)}.zip.part")
+    fun downloadPartFile(albumId: String, version: Int, zipUrl: String): File =
+        File(downloadsDir, "${sanitizeId(albumId)}@v$version-${Integer.toHexString(zipUrl.hashCode())}.zip.part")
+
+    /** ลบไฟล์โหลดค้างของอัลบั้มนี้ ยกเว้นไฟล์ที่ระบุใน keep */
+    fun clearDownloadPart(albumId: String, keep: File? = null) {
+        val id = sanitizeId(albumId)
+        downloadsDir.listFiles()
+            ?.filter { it.name == "$id.zip.part" || (it.name.startsWith("$id@") && it.name.endsWith(".zip.part")) }
+            ?.filter { it.name != keep?.name }
+            ?.forEach { it.delete() }
+    }
 
     private fun sanitizeId(albumId: String): String {
         require(albumId.matches(Regex("^[a-zA-Z0-9_-]+$"))) {
@@ -104,12 +114,11 @@ class AlbumStorage(private val context: Context) {
     fun deleteLocalAlbum(albumId: String): Boolean {
         synchronized(lock) {
             val dir = albumDir(albumId)
-            val part = downloadPartFile(albumId)
             val tmp = tempExtractDir(albumId)
             val backup = tempBackupDir(albumId)
 
             val deletedDir = if (dir.exists()) dir.deleteRecursively() else true
-            if (part.exists()) part.delete()
+            clearDownloadPart(albumId)
             if (tmp.exists()) tmp.deleteRecursively()
             if (backup.exists()) backup.deleteRecursively()
 
@@ -118,11 +127,6 @@ class AlbumStorage(private val context: Context) {
             writeAtomic(localAlbumsFile, CatalogParser.serializeLocalAlbums(current))
             return deletedDir
         }
-    }
-
-    fun clearDownloadPart(albumId: String) {
-        val part = downloadPartFile(albumId)
-        if (part.exists()) part.delete()
     }
 
     private fun loadLocalAlbumsRaw(): List<LocalAlbum> {

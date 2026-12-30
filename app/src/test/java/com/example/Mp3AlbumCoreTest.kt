@@ -196,4 +196,13 @@ class Mp3AlbumCoreTest {
         val direct = "https://github.com/user/repo/releases/download/v1.0/album.zip"
         assertEquals(direct, CatalogParser.normalizeGoogleDriveUrl(direct))
     }
+
+    @Test
+    fun catalogParser_convertsGoogleDriveOpenAndUcUrls() {
+        val expected = "https://drive.usercontent.google.com/download?id=abc_123-X&export=download&confirm=t"
+        listOf(
+            "https://drive.google.com/open?id=abc_123-X",
+            "https://drive.google.com/uc?export=download&id=abc_123-X",
+        ).forEach { assertEquals(expected, CatalogParser.normalizeGoogleDriveUrl(it)) }
+    }
 }

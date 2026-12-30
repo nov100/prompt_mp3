@@ -93,9 +93,14 @@ object CatalogParser {
     private val GOOGLE_DRIVE_FILE_REGEX =
         Regex("""^https?://drive\.google\.com/file/d/([a-zA-Z0-9_-]+)(?:/view|/edit|/preview)?/?(?:\?.*)?$""", RegexOption.IGNORE_CASE)
 
+    private val GOOGLE_DRIVE_QUERY_REGEX =
+        Regex("""^https?://drive\.google\.com/(?:open|uc)\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)(?:&.*)?$""", RegexOption.IGNORE_CASE)
+
     fun normalizeGoogleDriveUrl(url: String): String {
         val trimmed = url.trim()
-        val match = GOOGLE_DRIVE_FILE_REGEX.matchEntire(trimmed) ?: return trimmed
+        val match = GOOGLE_DRIVE_FILE_REGEX.matchEntire(trimmed)
+            ?: GOOGLE_DRIVE_QUERY_REGEX.matchEntire(trimmed)
+            ?: return trimmed
         val fileId = match.groupValues[1]
         return "https://drive.usercontent.google.com/download?id=$fileId&export=download&confirm=t"
     }

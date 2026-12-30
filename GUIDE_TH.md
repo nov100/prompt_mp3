@@ -77,3 +77,21 @@ object AppConfig {
 2. ใน `catalog.json` ให้แก้ `zipUrl` เป็นไฟล์ใหม่ และเพิ่มค่า `version` ให้สูงกว่าเดิม (เช่นจาก `1` เป็น `2`)
 3. ผู้ใช้ที่เคยดาวน์โหลดอัลบั้มนั้นไว้จะเห็นปุ่ม **อัปเดต** และสามารถกดอัปเดตเองได้
 4. แอปจะไม่ลบเพลงชุดเก่าจนกว่าไฟล์ใหม่จะดาวน์โหลดและแตกไฟล์สำเร็จครบ 100%
+
+---
+
+## 6. คีย์เซ็น APK (GitHub Secrets)
+
+Workflow ต้องมี Secret ชื่อ `DEBUG_KEYSTORE_BASE64` ถ้าไม่มี build จะหยุดพร้อมข้อความ error
+
+สร้างคีย์ครั้งเดียวด้วย PowerShell (ทำนอกโฟลเดอร์โปรเจกต์):
+
+```powershell
+cd $HOME
+keytool -genkeypair -keystore mp3album-debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\mp3album-debug.keystore")) | Set-Clipboard
+```
+
+จากนั้นไปที่ Settings → Secrets and variables → Actions → New repository secret แล้ววางค่า
+
+เก็บไฟล์คีย์สำรองไว้ ห้ามอัปขึ้น repo
