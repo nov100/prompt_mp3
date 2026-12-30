@@ -1,11 +1,17 @@
 package com.example
 
 import com.example.data.AlbumStorage
+import com.example.data.ArchiveFormatDetector
+import com.example.data.ArchivePasswordRequiredException
+import com.example.data.ArchiveType
 import com.example.data.CatalogParser
+import com.example.data.MultiPartArchiveException
 import com.example.data.NoMp3FoundException
+import com.example.data.RarExtractor
 import com.example.data.ZipExtractor
 import com.example.data.ZipSecurityException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -204,5 +210,144 @@ class Mp3AlbumCoreTest {
             "https://drive.google.com/open?id=abc_123-X",
             "https://drive.google.com/uc?export=download&id=abc_123-X",
         ).forEach { assertEquals(expected, CatalogParser.normalizeGoogleDriveUrl(it)) }
+    }
+
+    @Test
+    fun archiveFormatDetector_detectsByMagicBytes_ignoringExtension() {
+        val rar4DisguisedAsZip = tempFolder.newFile("fake.zip").apply {
+            writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x00, 0x00, 0x0D, 0x00))
+        }
+        val rar5DisguisedAsBin = tempFolder.newFile("album.bin").apply {
+            writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00))
+        }
+        val zipDisguisedAsRar = tempFolder.newFile("real_zip.rar").apply {
+            ZipOutputStream(FileOutputStream(this)).use { zos ->
+                zos.putNextEntry(ZipEntry("01-song.mp3"))
+                zos.write(byteArrayOf(0x49, 0x44, 0x33))
+                zos.closeEntry()
+            }
+        }
+        val htmlFile = tempFolder.newFile("page.zip").apply {
+            writeText("<!DOCTYPE html><html></html>")
+        }
+
+        assertEquals(ArchiveType.RAR4, ArchiveFormatDetector.detect(rar4DisguisedAsZip))
+        assertFalse(ZipExtractor.isLikelyZipFile(rar4DisguisedAsZip))
+
+        assertEquals(ArchiveType.RAR5, ArchiveFormatDetector.detect(rar5DisguisedAsBin))
+        assertFalse(ZipExtractor.isLikelyZipFile(rar5DisguisedAsBin))
+
+        assertEquals(ArchiveType.ZIP, ArchiveFormatDetector.detect(zipDisguisedAsRar))
+        assertTrue(ZipExtractor.isLikelyZipFile(zipDisguisedAsRar))
+
+        assertEquals(ArchiveType.UNKNOWN, ArchiveFormatDetector.detect(htmlFile))
+        assertFalse(ZipExtractor.isLikelyZipFile(htmlFile))
+    }
+
+    @Test
+    fun archiveFormatDetector_detectsRar4EncryptedAndMultiVolumeHeaders() {
+        // RAR4 MAIN_HEAD: CRC(2) + TYPE(0x73) + FLAGS(2 LE) + SIZE(2 LE)
+        val normalRar4 = tempFolder.newFile("normal_r4.rar").apply {
+            writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x00, 0x00, 0x0D, 0x00))
+        }
+        val encryptedRar4 = tempFolder.newFile("enc_r4.rar").apply {
+            writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x80.toByte(), 0x00, 0x0D, 0x00))
+        }
+        val multiPartRar4 = tempFolder.newFile("part_r4.rar").apply {
+            writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x01, 0x01, 0x0D, 0x00))
+        }
+
+        val normalInfo = ArchiveFormatDetector.inspectRarHeader(normalRar4)
+        assertEquals(ArchiveType.RAR4, normalInfo.format)
+        assertFalse(normalInfo.isEncryptedHeaders)
+        assertFalse(normalInfo.isMultiVolume)
+
+        val encInfo = ArchiveFormatDetector.inspectRarHeader(encryptedRar4)
+        assertTrue(encInfo.isEncryptedHeaders)
+        assertFalse(encInfo.isMultiVolume)
+
+        val partInfo = ArchiveFormatDetector.inspectRarHeader(multiPartRar4)
+        assertFalse(partInfo.isEncryptedHeaders)
+        assertTrue(partInfo.isMultiVolume)
+    }
+
+    @Test
+    fun archiveFormatDetector_detectsRar5EncryptedAndMultiVolumeHeaders() {
+        // RAR5 header: CRC32(4) + headerSize(vint) + headerType(vint) + headerFlags(vint) + archiveFlags(vint)
+        val normalRar5 = tempFolder.newFile("normal_r5.rar").apply {
+            writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x01, 0x00, 0x00))
+        }
+        val encryptedRar5 = tempFolder.newFile("enc_r5.rar").apply {
+            // headerType = 4 (CRYPT)
+            writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x04, 0x00, 0x00))
+        }
+        val multiPartRar5 = tempFolder.newFile("part_r5.rar").apply {
+            // headerType = 1 (MAIN), headerFlags = 0, archiveFlags = 1 (VOLUME)
+            writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x01, 0x00, 0x01))
+        }
+
+        val normalInfo = ArchiveFormatDetector.inspectRarHeader(normalRar5)
+        assertEquals(ArchiveType.RAR5, normalInfo.format)
+        assertFalse(normalInfo.isEncryptedHeaders)
+        assertFalse(normalInfo.isMultiVolume)
+
+        assertTrue(ArchiveFormatDetector.inspectRarHeader(encryptedRar5).isEncryptedHeaders)
+        assertTrue(ArchiveFormatDetector.inspectRarHeader(multiPartRar5).isMultiVolume)
+    }
+
+    @Test(expected = ArchivePasswordRequiredException::class)
+    fun rarExtractor_rejectsEncryptedRar4HeaderInThai() {
+        val encryptedRar4 = tempFolder.newFile("pw_r4.rar").apply {
+            writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x80.toByte(), 0x00, 0x0D, 0x00))
+        }
+        val outDir = tempFolder.newFolder("out_pw_r4")
+        RarExtractor.extract(
+            rarFile = encryptedRar4,
+            targetDir = outDir,
+            availableBytesProvider = { 500L * 1024 * 1024 },
+            onProgress = {},
+            isCancelled = { false },
+        )
+    }
+
+    @Test(expected = MultiPartArchiveException::class)
+    fun rarExtractor_rejectsMultiPartRar5HeaderInThai() {
+        val multiPartRar5 = tempFolder.newFile("mp_r5.rar").apply {
+            writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x01, 0x00, 0x01))
+        }
+        val outDir = tempFolder.newFolder("out_mp_r5")
+        RarExtractor.extract(
+            rarFile = multiPartRar5,
+            targetDir = outDir,
+            availableBytesProvider = { 500L * 1024 * 1024 },
+            onProgress = {},
+            isCancelled = { false },
+        )
+    }
+
+    @Test
+    fun rarExtractor_blocksPathTraversalVariants() {
+        val targetDir = tempFolder.newFolder("safe_rar_target")
+        val unsafePaths = listOf(
+            "../evil.mp3",
+            "..\\evil.mp3",
+            "folder/../../evil.mp3",
+            "/etc/passwd",
+            "C:\\Windows\\system32\\cmd.exe",
+            "   ",
+        )
+        unsafePaths.forEach { badPath ->
+            var threw = false
+            try {
+                RarExtractor.resolveSafeOutputFile(targetDir, badPath)
+            } catch (_: ZipSecurityException) {
+                threw = true
+            }
+            assertTrue("Expected ZipSecurityException for path: $badPath", threw)
+        }
+
+        val safeThai = RarExtractor.resolveSafeOutputFile(targetDir, "อัลบั้ม\\01-เพลงภาษาไทย.mp3")
+        assertTrue(safeThai.canonicalPath.startsWith(targetDir.canonicalPath + File.separator))
+        assertEquals("01-เพลงภาษาไทย.mp3", safeThai.name)
     }
 }

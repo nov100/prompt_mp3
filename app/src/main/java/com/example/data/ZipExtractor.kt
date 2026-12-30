@@ -12,19 +12,10 @@ object ZipExtractor {
     private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 2L * 1024L * 1024L * 1024L // 2 GB safety cap
 
     /**
-     * ตรวจสอบว่าไฟล์ขึ้นต้นด้วยลายเซ็น ZIP (PK) หรือไม่
+     * ตรวจสอบว่าไฟล์ขึ้นต้นด้วยลายเซ็น ZIP (magic bytes) หรือไม่
      */
     fun isLikelyZipFile(file: File): Boolean {
-        if (!file.exists() || file.length() < 4) return false
-        return try {
-            file.inputStream().use { input ->
-                val header = ByteArray(4)
-                val read = input.read(header)
-                read >= 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
-            }
-        } catch (_: Exception) {
-            false
-        }
+        return ArchiveFormatDetector.detect(file) == ArchiveType.ZIP
     }
 
     /**

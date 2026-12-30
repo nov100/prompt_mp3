@@ -349,3 +349,5 @@ class AlbumStorage(private val context: Context) {
 class NoMp3FoundException(message: String) : Exception(message)
 class InsufficientStorageException(message: String) : Exception(message)
 class ZipSecurityException(message: String) : Exception(message)
+class ArchivePasswordRequiredException(message: String) : Exception(message)
+class MultiPartArchiveException(message: String) : Exception(message)

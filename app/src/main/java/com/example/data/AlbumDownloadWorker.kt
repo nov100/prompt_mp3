@@ -85,10 +85,11 @@ class AlbumDownloadWorker(
                 throw CancellationException("ผู้ใช้ยกเลิกการดาวน์โหลด")
             }
 
-            // ตรวจว่าเป็นไฟล์ ZIP จริง ไม่ใช่หน้าเว็บ HTML
-            if (!ZipExtractor.isLikelyZipFile(partFile)) {
+            // ตรวจชนิดไฟล์จาก magic bytes ไม่ใช่นามสกุลหรือ URL
+            val archiveType = ArchiveFormatDetector.detect(partFile)
+            if (archiveType == ArchiveType.UNKNOWN) {
                 partFile.delete()
-                return@withContext failWith("ลิงก์นี้ไม่ใช่ไฟล์ ZIP โดยตรง กรุณาตรวจสอบ zipUrl")
+                return@withContext failWith("ลิงก์นี้ไม่ใช่ไฟล์ ZIP หรือ RAR โดยตรง กรุณาตรวจสอบลิงก์ดาวน์โหลด")
             }
 
             // 2. ตรวจพื้นที่ว่างก่อนแตกไฟล์
@@ -109,32 +110,44 @@ class AlbumDownloadWorker(
             )
 
             var lastReportedExtract = -1
-            ZipExtractor.extract(
-                zipFile = partFile,
-                targetDir = tempExtractDir,
-                availableBytesProvider = { storage.getAvailableBytes() },
-                onProgress = { percent ->
-                    if (percent != lastReportedExtract && (percent - lastReportedExtract >= 2 || percent == 100)) {
-                        lastReportedExtract = percent
-                        setProgressAsync(
-                            workDataOf(
-                                KEY_PHASE to PHASE_EXTRACTING,
-                                KEY_PROGRESS to percent,
-                            )
+            val onExtractProgress: (Int) -> Unit = { percent ->
+                if (percent != lastReportedExtract && (percent - lastReportedExtract >= 2 || percent == 100)) {
+                    lastReportedExtract = percent
+                    setProgressAsync(
+                        workDataOf(
+                            KEY_PHASE to PHASE_EXTRACTING,
+                            KEY_PROGRESS to percent,
                         )
-                        setForegroundAsync(
-                            createForegroundInfo(
-                                notificationId,
-                                albumTitle,
-                                "กำลังแตกไฟล์เพลง $percent%",
-                                percent,
-                                indeterminate = false,
-                            )
+                    )
+                    setForegroundAsync(
+                        createForegroundInfo(
+                            notificationId,
+                            albumTitle,
+                            "กำลังแตกไฟล์เพลง $percent%",
+                            percent,
+                            indeterminate = false,
                         )
-                    }
-                },
-                isCancelled = { isStopped },
-            )
+                    )
+                }
+            }
+
+            when (archiveType) {
+                ArchiveType.ZIP -> ZipExtractor.extract(
+                    zipFile = partFile,
+                    targetDir = tempExtractDir,
+                    availableBytesProvider = { storage.getAvailableBytes() },
+                    onProgress = onExtractProgress,
+                    isCancelled = { isStopped },
+                )
+                ArchiveType.RAR4, ArchiveType.RAR5 -> RarExtractor.extract(
+                    rarFile = partFile,
+                    targetDir = tempExtractDir,
+                    availableBytesProvider = { storage.getAvailableBytes() },
+                    onProgress = onExtractProgress,
+                    isCancelled = { isStopped },
+                )
+                ArchiveType.UNKNOWN -> throw IllegalStateException("ไม่รองรับรูปแบบไฟล์นี้")
+            }
 
             // 4. ย้ายเข้าโฟลเดอร์อัลบั้มอย่างปลอดภัย (ตอนอัปเดตจะไม่ลบของเก่าจนกว่าของใหม่สำเร็จ)
             storage.commitExtractedAlbum(
@@ -168,7 +181,15 @@ class AlbumDownloadWorker(
         } catch (e: ZipSecurityException) {
             if (partFile.exists()) partFile.delete()
             if (tempExtractDir.exists()) tempExtractDir.deleteRecursively()
-            failWith(e.message ?: "ไฟล์ ZIP ไม่ปลอดภัย")
+            failWith(e.message ?: "ไฟล์บีบอัดไม่ปลอดภัย")
+        } catch (e: ArchivePasswordRequiredException) {
+            if (partFile.exists()) partFile.delete()
+            if (tempExtractDir.exists()) tempExtractDir.deleteRecursively()
+            failWith(e.message ?: "ไฟล์ RAR นี้มีการตั้งรหัสผ่าน แอปยังไม่รองรับไฟล์ที่เข้ารหัส")
+        } catch (e: MultiPartArchiveException) {
+            if (partFile.exists()) partFile.delete()
+            if (tempExtractDir.exists()) tempExtractDir.deleteRecursively()
+            failWith(e.message ?: "ไฟล์ RAR นี้ถูกแบ่งเป็นหลายพาร์ต กรุณารวมเป็นไฟล์เดียวแล้วอัปโหลดใหม่")
         } catch (_: UnknownHostException) {
             if (tempExtractDir.exists()) tempExtractDir.deleteRecursively()
             failWith("ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้ กรุณาลองใหม่")
@@ -225,7 +246,7 @@ class AlbumDownloadWorker(
             val contentType = response.header("Content-Type")?.lowercase().orEmpty()
             if (contentType.contains("text/html")) {
                 partFile.delete()
-                throw IllegalStateException("ลิงก์นี้เป็นหน้าเว็บ ไม่ใช่ไฟล์ ZIP โดยตรง")
+                throw IllegalStateException("ลิงก์นี้เป็นหน้าเว็บ ไม่ใช่ไฟล์ ZIP หรือ RAR โดยตรง")
             }
 
             val isPartial = response.code == 206

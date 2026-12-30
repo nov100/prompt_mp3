@@ -5,17 +5,19 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# 7-Zip-JBinding-4Android (RAR4 / RAR5 extraction via JNI & reflection)
+-keep class net.sf.sevenzipjbinding.** { *; }
+-keep interface net.sf.sevenzipjbinding.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-keepclassmembers class * implements net.sf.sevenzipjbinding.IArchiveOpenCallback,
+                                     net.sf.sevenzipjbinding.IArchiveOpenVolumeCallback,
+                                     net.sf.sevenzipjbinding.IArchiveExtractCallback,
+                                     net.sf.sevenzipjbinding.ICryptoGetTextPassword,
+                                     net.sf.sevenzipjbinding.ISequentialInStream,
+                                     net.sf.sevenzipjbinding.ISequentialOutStream,
+                                     net.sf.sevenzipjbinding.IInStream,
+                                     net.sf.sevenzipjbinding.IProgress {
+    *;
+}
