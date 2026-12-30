@@ -4,7 +4,6 @@ import java.io.File
 import java.io.RandomAccessFile
 
 enum class ArchiveType {
-    ZIP,
     RAR4,
     RAR5,
     UNKNOWN,
@@ -17,7 +16,7 @@ data class RarHeaderInfo(
 )
 
 /**
- * ตรวจสอบชนิดไฟล์บีบอัดจาก magic bytes เท่านั้น (ไม่ดูนามสกุลไฟล์หรือ URL)
+ * ตรวจสอบชนิดไฟล์ RAR (RAR4/RAR5) จาก magic bytes เท่านั้น (ไม่ดูนามสกุลไฟล์หรือ URL)
  */
 object ArchiveFormatDetector {
     // RAR5 signature: "Rar!\x1A\x07\x01\x00" (8 bytes)
@@ -29,11 +28,6 @@ object ArchiveFormatDetector {
     val RAR4_SIGNATURE = byteArrayOf(
         0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00,
     )
-
-    // ZIP local header / empty archive / spanned archive signatures
-    private val ZIP_LOCAL_HEADER = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
-    private val ZIP_EMPTY_ARCHIVE = byteArrayOf(0x50, 0x4B, 0x05, 0x06)
-    private val ZIP_SPANNED_ARCHIVE = byteArrayOf(0x50, 0x4B, 0x07, 0x08)
 
     private const val RAR4_HEAD_TYPE_MAIN = 0x73
     private const val RAR4_MHD_VOLUME = 0x0001
@@ -47,7 +41,9 @@ object ArchiveFormatDetector {
     private const val RAR5_AFL_VOLNUMBER = 0x0002L
 
     fun detect(file: File): ArchiveType {
-        if (!file.exists() || !file.isFile || file.length() < 4) return ArchiveType.UNKNOWN
+        if (!file.exists() || !file.isFile || file.length() < RAR4_SIGNATURE.size) {
+            return ArchiveType.UNKNOWN
+        }
         return try {
             val buffer = ByteArray(8)
             val read = file.inputStream().use { it.read(buffer) }
@@ -63,14 +59,6 @@ object ArchiveFormatDetector {
         }
         if (length >= RAR4_SIGNATURE.size && matchesPrefix(header, length, RAR4_SIGNATURE)) {
             return ArchiveType.RAR4
-        }
-        if (length >= 4 && (
-                matchesPrefix(header, length, ZIP_LOCAL_HEADER) ||
-                    matchesPrefix(header, length, ZIP_EMPTY_ARCHIVE) ||
-                    matchesPrefix(header, length, ZIP_SPANNED_ARCHIVE)
-                )
-        ) {
-            return ArchiveType.ZIP
         }
         return ArchiveType.UNKNOWN
     }

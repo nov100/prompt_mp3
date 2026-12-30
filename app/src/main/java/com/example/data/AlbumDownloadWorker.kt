@@ -72,7 +72,7 @@ class AlbumDownloadWorker(
                 )
             )
 
-            // 1. ดาวน์โหลดไฟล์ ZIP (รองรับ HTTP Range เพื่อดาวน์โหลดต่อเมื่อเน็ตหลุด)
+            // 1. ดาวน์โหลดไฟล์ RAR (รองรับ HTTP Range เพื่อดาวน์โหลดต่อเมื่อเน็ตหลุด)
             downloadWithResume(
                 zipUrl = zipUrl,
                 partFile = partFile,
@@ -85,11 +85,11 @@ class AlbumDownloadWorker(
                 throw CancellationException("ผู้ใช้ยกเลิกการดาวน์โหลด")
             }
 
-            // ตรวจชนิดไฟล์จาก magic bytes ไม่ใช่นามสกุลหรือ URL
+            // ตรวจชนิดไฟล์จาก magic bytes ไม่ใช่นามสกุลหรือ URL (รองรับเฉพาะ RAR4/RAR5)
             val archiveType = ArchiveFormatDetector.detect(partFile)
-            if (archiveType == ArchiveType.UNKNOWN) {
+            if (archiveType != ArchiveType.RAR4 && archiveType != ArchiveType.RAR5) {
                 partFile.delete()
-                return@withContext failWith("ลิงก์นี้ไม่ใช่ไฟล์ ZIP หรือ RAR โดยตรง กรุณาตรวจสอบลิงก์ดาวน์โหลด")
+                return@withContext failWith("แอปนี้รองรับเฉพาะไฟล์ RAR (RAR4/RAR5) เท่านั้น กรุณาตรวจสอบลิงก์ดาวน์โหลด")
             }
 
             // 2. ตรวจพื้นที่ว่างก่อนแตกไฟล์
@@ -131,23 +131,13 @@ class AlbumDownloadWorker(
                 }
             }
 
-            when (archiveType) {
-                ArchiveType.ZIP -> ZipExtractor.extract(
-                    zipFile = partFile,
-                    targetDir = tempExtractDir,
-                    availableBytesProvider = { storage.getAvailableBytes() },
-                    onProgress = onExtractProgress,
-                    isCancelled = { isStopped },
-                )
-                ArchiveType.RAR4, ArchiveType.RAR5 -> RarExtractor.extract(
-                    rarFile = partFile,
-                    targetDir = tempExtractDir,
-                    availableBytesProvider = { storage.getAvailableBytes() },
-                    onProgress = onExtractProgress,
-                    isCancelled = { isStopped },
-                )
-                ArchiveType.UNKNOWN -> throw IllegalStateException("ไม่รองรับรูปแบบไฟล์นี้")
-            }
+            RarExtractor.extract(
+                rarFile = partFile,
+                targetDir = tempExtractDir,
+                availableBytesProvider = { storage.getAvailableBytes() },
+                onProgress = onExtractProgress,
+                isCancelled = { isStopped },
+            )
 
             // 4. ย้ายเข้าโฟลเดอร์อัลบั้มอย่างปลอดภัย (ตอนอัปเดตจะไม่ลบของเก่าจนกว่าของใหม่สำเร็จ)
             storage.commitExtractedAlbum(
@@ -158,7 +148,7 @@ class AlbumDownloadWorker(
                 extractedDir = tempExtractDir,
             )
 
-            // 5. ลบไฟล์ zip หลังแตกเสร็จเพื่อประหยัดพื้นที่
+            // 5. ลบไฟล์ rar หลังแตกเสร็จเพื่อประหยัดพื้นที่
             if (partFile.exists()) partFile.delete()
 
             Result.success(
@@ -246,7 +236,7 @@ class AlbumDownloadWorker(
             val contentType = response.header("Content-Type")?.lowercase().orEmpty()
             if (contentType.contains("text/html")) {
                 partFile.delete()
-                throw IllegalStateException("ลิงก์นี้เป็นหน้าเว็บ ไม่ใช่ไฟล์ ZIP หรือ RAR โดยตรง")
+                throw IllegalStateException("ลิงก์นี้เป็นหน้าเว็บ ไม่ใช่ไฟล์ RAR โดยตรง")
             }
 
             val isPartial = response.code == 206

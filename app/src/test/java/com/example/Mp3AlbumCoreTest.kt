@@ -1,14 +1,13 @@
 package com.example
 
+import android.app.Application
 import com.example.data.AlbumStorage
 import com.example.data.ArchiveFormatDetector
 import com.example.data.ArchivePasswordRequiredException
 import com.example.data.ArchiveType
 import com.example.data.CatalogParser
 import com.example.data.MultiPartArchiveException
-import com.example.data.NoMp3FoundException
 import com.example.data.RarExtractor
-import com.example.data.ZipExtractor
 import com.example.data.ZipSecurityException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,15 +16,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import android.app.Application
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.FileOutputStream
-import java.nio.charset.Charset
-import java.nio.charset.StandardCharsets
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -44,23 +37,23 @@ class Mp3AlbumCoreTest {
                   "title": "อัลบั้มแรก",
                   "artist": "ศิลปินไทย",
                   "version": 2,
-                  "zipUrl": "https://example.com/album-001.zip",
+                  "zipUrl": "https://example.com/album-001.rar",
                   "coverUrl": "https://example.com/cover.jpg"
                 },
                 {
                   "id": "album-001",
                   "title": "ซ้ำ",
-                  "zipUrl": "https://example.com/dup.zip"
+                  "zipUrl": "https://example.com/dup.rar"
                 },
                 {
                   "id": "bad id with space!",
                   "title": "ผิดรูปแบบ",
-                  "zipUrl": "https://example.com/bad.zip"
+                  "zipUrl": "https://example.com/bad.rar"
                 },
                 {
                   "id": "album-002",
                   "title": "ไม่มีศิลปินและปก",
-                  "zipUrl": "https://example.com/album-002.zip"
+                  "zipUrl": "https://example.com/album-002.rar"
                 },
                 {
                   "id": "album-003",
@@ -99,97 +92,6 @@ class Mp3AlbumCoreTest {
     }
 
     @Test
-    fun zipExtractor_supportsUtf8ThaiFilenames() {
-        val zipFile = tempFolder.newFile("utf8_thai.zip")
-        val outDir = tempFolder.newFolder("out_utf8")
-        ZipOutputStream(FileOutputStream(zipFile), StandardCharsets.UTF_8).use { zos ->
-            zos.putNextEntry(ZipEntry("01-เพลงทดสอบภาษาไทย.mp3"))
-            zos.write(byteArrayOf(0x49, 0x44, 0x33, 0x03))
-            zos.closeEntry()
-            zos.putNextEntry(ZipEntry("cover.jpg"))
-            zos.write(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()))
-            zos.closeEntry()
-        }
-
-        val count = ZipExtractor.extract(
-            zipFile = zipFile,
-            targetDir = outDir,
-            availableBytesProvider = { 500L * 1024 * 1024 },
-            onProgress = {},
-            isCancelled = { false },
-        )
-
-        assertEquals(1, count)
-        assertTrue(File(outDir, "01-เพลงทดสอบภาษาไทย.mp3").exists())
-        assertTrue(File(outDir, "cover.jpg").exists())
-    }
-
-    @Test
-    fun zipExtractor_supportsWindows874ThaiFilenames() {
-        val win874 = Charset.forName("windows-874")
-        val zipFile = tempFolder.newFile("win874_thai.zip")
-        val outDir = tempFolder.newFolder("out_win874")
-
-        ZipOutputStream(FileOutputStream(zipFile), win874).use { zos ->
-            zos.putNextEntry(ZipEntry("01-เพลงภาษาไทย.mp3"))
-            zos.write(byteArrayOf(0x49, 0x44, 0x33, 0x03))
-            zos.closeEntry()
-        }
-
-        val count = ZipExtractor.extract(
-            zipFile = zipFile,
-            targetDir = outDir,
-            availableBytesProvider = { 500L * 1024 * 1024 },
-            onProgress = {},
-            isCancelled = { false },
-        )
-
-        assertEquals(1, count)
-        val extractedMp3 = outDir.listFiles()?.firstOrNull { it.extension == "mp3" }
-        assertEquals("01-เพลงภาษาไทย.mp3", extractedMp3?.name)
-    }
-
-    @Test(expected = ZipSecurityException::class)
-    fun zipExtractor_blocksZipSlip() {
-        val zipFile = tempFolder.newFile("slip.zip")
-        val outDir = tempFolder.newFolder("out_slip")
-
-        ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
-            zos.putNextEntry(ZipEntry("../../evil.mp3"))
-            zos.write(byteArrayOf(1, 2, 3))
-            zos.closeEntry()
-        }
-
-        ZipExtractor.extract(
-            zipFile = zipFile,
-            targetDir = outDir,
-            availableBytesProvider = { 500L * 1024 * 1024 },
-            onProgress = {},
-            isCancelled = { false },
-        )
-    }
-
-    @Test(expected = NoMp3FoundException::class)
-    fun zipExtractor_throwsWhenNoMp3Present() {
-        val zipFile = tempFolder.newFile("no_mp3.zip")
-        val outDir = tempFolder.newFolder("out_no_mp3")
-
-        ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
-            zos.putNextEntry(ZipEntry("readme.txt"))
-            zos.write("hello".toByteArray())
-            zos.closeEntry()
-        }
-
-        ZipExtractor.extract(
-            zipFile = zipFile,
-            targetDir = outDir,
-            availableBytesProvider = { 500L * 1024 * 1024 },
-            onProgress = {},
-            isCancelled = { false },
-        )
-    }
-
-    @Test
     fun catalogParser_convertsGoogleDriveViewUrlToDirectDownloadWithConfirm() {
         val converted = CatalogParser.normalizeGoogleDriveUrl(
             "https://drive.google.com/file/d/1AbCdEf_123-xyz/view?usp=sharing"
@@ -199,7 +101,7 @@ class Mp3AlbumCoreTest {
             converted,
         )
 
-        val direct = "https://github.com/user/repo/releases/download/v1.0/album.zip"
+        val direct = "https://github.com/user/repo/releases/download/v1.0/album.rar"
         assertEquals(direct, CatalogParser.normalizeGoogleDriveUrl(direct))
     }
 
@@ -213,40 +115,28 @@ class Mp3AlbumCoreTest {
     }
 
     @Test
-    fun archiveFormatDetector_detectsByMagicBytes_ignoringExtension() {
-        val rar4DisguisedAsZip = tempFolder.newFile("fake.zip").apply {
+    fun archiveFormatDetector_detectsRarOnlyByMagicBytes_ignoringExtension() {
+        val rar4DisguisedAsBin = tempFolder.newFile("fake.bin").apply {
             writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x00, 0x00, 0x0D, 0x00))
         }
-        val rar5DisguisedAsBin = tempFolder.newFile("album.bin").apply {
+        val rar5DisguisedAsDat = tempFolder.newFile("album.dat").apply {
             writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00))
         }
-        val zipDisguisedAsRar = tempFolder.newFile("real_zip.rar").apply {
-            ZipOutputStream(FileOutputStream(this)).use { zos ->
-                zos.putNextEntry(ZipEntry("01-song.mp3"))
-                zos.write(byteArrayOf(0x49, 0x44, 0x33))
-                zos.closeEntry()
-            }
+        val zipBytesDisguisedAsRar = tempFolder.newFile("zip_as_rar.rar").apply {
+            writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00))
         }
-        val htmlFile = tempFolder.newFile("page.zip").apply {
+        val htmlFile = tempFolder.newFile("page.rar").apply {
             writeText("<!DOCTYPE html><html></html>")
         }
 
-        assertEquals(ArchiveType.RAR4, ArchiveFormatDetector.detect(rar4DisguisedAsZip))
-        assertFalse(ZipExtractor.isLikelyZipFile(rar4DisguisedAsZip))
-
-        assertEquals(ArchiveType.RAR5, ArchiveFormatDetector.detect(rar5DisguisedAsBin))
-        assertFalse(ZipExtractor.isLikelyZipFile(rar5DisguisedAsBin))
-
-        assertEquals(ArchiveType.ZIP, ArchiveFormatDetector.detect(zipDisguisedAsRar))
-        assertTrue(ZipExtractor.isLikelyZipFile(zipDisguisedAsRar))
-
+        assertEquals(ArchiveType.RAR4, ArchiveFormatDetector.detect(rar4DisguisedAsBin))
+        assertEquals(ArchiveType.RAR5, ArchiveFormatDetector.detect(rar5DisguisedAsDat))
+        assertEquals(ArchiveType.UNKNOWN, ArchiveFormatDetector.detect(zipBytesDisguisedAsRar))
         assertEquals(ArchiveType.UNKNOWN, ArchiveFormatDetector.detect(htmlFile))
-        assertFalse(ZipExtractor.isLikelyZipFile(htmlFile))
     }
 
     @Test
     fun archiveFormatDetector_detectsRar4EncryptedAndMultiVolumeHeaders() {
-        // RAR4 MAIN_HEAD: CRC(2) + TYPE(0x73) + FLAGS(2 LE) + SIZE(2 LE)
         val normalRar4 = tempFolder.newFile("normal_r4.rar").apply {
             writeBytes(ArchiveFormatDetector.RAR4_SIGNATURE + byteArrayOf(0x00, 0x00, 0x73, 0x00, 0x00, 0x0D, 0x00))
         }
@@ -273,16 +163,13 @@ class Mp3AlbumCoreTest {
 
     @Test
     fun archiveFormatDetector_detectsRar5EncryptedAndMultiVolumeHeaders() {
-        // RAR5 header: CRC32(4) + headerSize(vint) + headerType(vint) + headerFlags(vint) + archiveFlags(vint)
         val normalRar5 = tempFolder.newFile("normal_r5.rar").apply {
             writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x01, 0x00, 0x00))
         }
         val encryptedRar5 = tempFolder.newFile("enc_r5.rar").apply {
-            // headerType = 4 (CRYPT)
             writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x04, 0x00, 0x00))
         }
         val multiPartRar5 = tempFolder.newFile("part_r5.rar").apply {
-            // headerType = 1 (MAIN), headerFlags = 0, archiveFlags = 1 (VOLUME)
             writeBytes(ArchiveFormatDetector.RAR5_SIGNATURE + byteArrayOf(0, 0, 0, 0, 0x03, 0x01, 0x00, 0x01))
         }
 
